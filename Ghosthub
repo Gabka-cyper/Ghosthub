@@ -1,0 +1,795 @@
+-- GHOSTHUB (Smaller Pixel Ghost Icon)
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Чистим старые GUI перед запуском
+local function cleanOld(name)
+    local obj = CoreGui:FindFirstChild(name)
+    if obj then pcall(function() obj:Destroy() end) end
+end
+
+cleanOld("GhostHubLoader")
+cleanOld("GhostHubKey")
+cleanOld("FPS_Counter")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "GhostHubLoader"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = CoreGui
+
+local OPEN_SIZE = UDim2.new(0.92, 0, 0.65, 0)
+local GHOST_SIZE = UDim2.new(0, 46, 0, 46)
+
+local win = Instance.new("Frame")
+win.Name = "MainWindow"
+win.Size = UDim2.new(0.65, 0, 0.38, 0)
+win.Position = UDim2.new(0.5, 0, 0.5, 0)
+win.AnchorPoint = Vector2.new(0.5, 0.5)
+win.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+win.BackgroundTransparency = 1
+win.BorderSizePixel = 0
+win.Active = true
+win.Parent = gui
+
+local winCorner = Instance.new("UICorner")
+winCorner.CornerRadius = UDim.new(0, 8)
+winCorner.Parent = win
+
+local winStroke = Instance.new("UIStroke")
+winStroke.Color = Color3.fromRGB(255, 255, 255)
+winStroke.Thickness = 2
+winStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+winStroke.Parent = win
+
+local bwGradient = Instance.new("UIGradient")
+bwGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.4, ColorSequenceKeypoint.new(0.4, Color3.fromRGB(120, 120, 125)).Value),
+    ColorSequenceKeypoint.new(0.7, ColorSequenceKeypoint.new(0.7, Color3.fromRGB(30, 30, 35)).Value),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255))
+})
+bwGradient.Rotation = 0
+bwGradient.Parent = winStroke
+
+local winConstraint = Instance.new("UISizeConstraint")
+winConstraint.MaxSize = Vector2.new(600, 350)
+winConstraint.MinSize = Vector2.new(240, 160)
+winConstraint.Parent = win
+
+local isBusyAnim = false
+local isClosing = false
+
+local function setDescendantsTransparency(root, bgTrans, textTrans)
+    for _, desc in ipairs(root:GetDescendants()) do
+        if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+            desc.TextTransparency = textTrans
+        end
+        if desc:IsA("UIStroke") then
+            desc.Transparency = textTrans
+        end
+    end
+    root.BackgroundTransparency = bgTrans
+end
+
+local function showWindow(targetSize)
+    if isClosing then return end
+    isBusyAnim = true
+    win.Visible = true
+    win.Size = UDim2.new(
+        targetSize.X.Scale * 0.78,
+        targetSize.X.Offset * 0.78,
+        targetSize.Y.Scale * 0.78,
+        targetSize.Y.Offset * 0.78
+    )
+    setDescendantsTransparency(win, 1, 1)
+
+    local t1 = TweenService:Create(win, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = targetSize,
+        BackgroundTransparency = 0
+    })
+    t1:Play()
+
+    for _, desc in ipairs(win:GetDescendants()) do
+        if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+            TweenService:Create(desc, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                TextTransparency = 0
+            }):Play()
+        elseif desc:IsA("UIStroke") then
+            TweenService:Create(desc, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Transparency = 0
+            }):Play()
+        end
+    end
+
+    t1.Completed:Connect(function()
+        isBusyAnim = false
+    end)
+end
+
+showWindow(OPEN_SIZE)
+
+------------------------------------------------------------
+-- ВЕРХНЯЯ ПАНЕЛЬ
+------------------------------------------------------------
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 32)
+topBar.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+topBar.BorderSizePixel = 0
+topBar.Parent = win
+
+local topCorner = Instance.new("UICorner")
+topCorner.CornerRadius = UDim.new(0, 8)
+topCorner.Parent = topBar
+
+local divider = Instance.new("Frame")
+divider.Size = UDim2.new(1, 0, 0, 2)
+divider.Position = UDim2.new(0, 0, 1, -2)
+divider.BackgroundColor3 = Color3.fromRGB(220, 220, 225)
+divider.BorderSizePixel = 0
+divider.Parent = topBar
+
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.new(1, -104, 1, 0)
+titleText.Position = UDim2.new(0, 10, 0, 0)
+titleText.BackgroundTransparency = 1
+titleText.Text = "GHOSTHUB"
+titleText.Font = Enum.Font.SourceSansBold
+titleText.TextSize = 22
+titleText.TextColor3 = Color3.fromRGB(250, 250, 255)
+titleText.TextXAlignment = Enum.TextXAlignment.Left
+titleText.Parent = topBar
+
+local function makeTopBtn(txt, offsetX)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 28, 0, 24)
+    b.Position = UDim2.new(1, offsetX, 0.5, 0)
+    b.AnchorPoint = Vector2.new(0, 0.5)
+    b.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+    b.BorderSizePixel = 0
+    b.Text = txt
+    b.Font = Enum.Font.SourceSansBold
+    b.TextSize = 20
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.Parent = topBar
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = b
+
+    local s = Instance.new("UIStroke")
+    s.Color = Color3.fromRGB(210, 210, 215)
+    s.Thickness = 1.2
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = b
+
+    b.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = Color3.fromRGB(90, 90, 100) }):Play()
+        end
+    end)
+    b.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(b, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(24, 24, 28) }):Play()
+        end
+    end)
+    return b
+end
+
+local minBtn = makeTopBtn("_", -64)
+local closeBtn = makeTopBtn("X", -33)
+
+------------------------------------------------------------
+-- ПІКСЕЛЬНА ІКОНКА ПРИВИДА
+------------------------------------------------------------
+local ghostBtn = Instance.new("ImageButton")
+ghostBtn.Name = "GhostMinimizeIcon"
+ghostBtn.Size = GHOST_SIZE
+ghostBtn.Position = UDim2.new(0, 16, 0.5, 0)
+ghostBtn.AnchorPoint = Vector2.new(0, 0.5)
+ghostBtn.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
+ghostBtn.BorderSizePixel = 0
+ghostBtn.Image = ""
+ghostBtn.AutoButtonColor = false
+ghostBtn.Visible = false
+ghostBtn.Active = true
+ghostBtn.Parent = gui
+
+local ghostCorner = Instance.new("UICorner")
+ghostCorner.CornerRadius = UDim.new(0, 10)
+ghostCorner.Parent = ghostBtn
+
+local ghostStroke = Instance.new("UIStroke")
+ghostStroke.Color = Color3.fromRGB(255, 255, 255)
+ghostStroke.Thickness = 1.8
+ghostStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ghostStroke.Parent = ghostBtn
+
+local pxSize = 3
+local spriteDim = pxSize * 10
+
+local pixelSprite = Instance.new("Frame")
+pixelSprite.Name = "PixelGhostArt"
+pixelSprite.Size = UDim2.new(0, spriteDim, 0, spriteDim)
+pixelSprite.Position = UDim2.new(0.5, 0, 0.5, 0)
+pixelSprite.AnchorPoint = Vector2.new(0.5, 0.5)
+pixelSprite.BackgroundTransparency = 1
+pixelSprite.Active = false
+pixelSprite.Parent = ghostBtn
+
+local ghostMap = {
+    "0001111000",
+    "0011111100",
+    "0111111110",
+    "0112111210",
+    "0112111210",
+    "0111111110",
+    "0111111110",
+    "0111111110",
+    "0110110110",
+    "0100100010",
+}
+
+for row = 1, #ghostMap do
+    local line = ghostMap[row]
+    for col = 1, #line do
+        local code = string.sub(line, col, col)
+        if code == "1" or code == "2" then
+            local px = Instance.new("Frame")
+            px.Size = UDim2.new(0, pxSize, 0, pxSize)
+            px.Position = UDim2.new(0, (col - 1) * pxSize, 0, (row - 1) * pxSize)
+            px.BorderSizePixel = 0
+            px.Active = false
+            px.BackgroundColor3 = (code == "2") and Color3.fromRGB(15, 15, 18) or Color3.fromRGB(245, 245, 250)
+            px.Parent = pixelSprite
+        end
+    end
+end
+
+-- Перетягивание окна и пиксельной иконки
+local winDragging, winDragStart, winStartPos = false, nil, nil
+local ghostDragging, ghostDragStart, ghostStartPos, ghostMoved = false, nil, nil, false
+local activeGhostInput = nil
+
+local function restoreWindow()
+    if isBusyAnim or isClosing then return end
+    isBusyAnim = true
+    ghostDragging = false
+    activeGhostInput = nil
+    ghostMoved = false
+
+    local pop = TweenService:Create(ghostBtn, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        Size = UDim2.new(0, 34, 0, 34)
+    })
+    pop:Play()
+    pop.Completed:Connect(function()
+        ghostBtn.Visible = false
+        ghostBtn.Size = GHOST_SIZE
+        if not isClosing then
+            showWindow(OPEN_SIZE)
+        else
+            isBusyAnim = false
+        end
+    end)
+end
+
+topBar.InputBegan:Connect(function(input)
+    if isClosing or isBusyAnim then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        winDragging = true
+        winDragStart = input.Position
+        winStartPos = win.Position
+    end
+end)
+
+ghostBtn.InputBegan:Connect(function(input)
+    if isBusyAnim or isClosing then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        ghostDragging = true
+        ghostMoved = false
+        ghostDragStart = input.Position
+        ghostStartPos = ghostBtn.Position
+        activeGhostInput = input
+        TweenService:Create(ghostStroke, TweenInfo.new(0.1), { Color = Color3.fromRGB(160, 160, 170) }):Play()
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if winDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - winDragStart
+        win.Position = UDim2.new(
+            winStartPos.X.Scale,
+            winStartPos.X.Offset + delta.X,
+            winStartPos.Y.Scale,
+            winStartPos.Y.Offset + delta.Y
+        )
+    end
+
+    if ghostDragging and input == activeGhostInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - ghostDragStart
+        if delta.Magnitude > 7 then
+            ghostMoved = true
+            ghostBtn.Position = UDim2.new(
+                ghostStartPos.X.Scale,
+                ghostStartPos.X.Offset + delta.X,
+                ghostStartPos.Y.Scale,
+                ghostStartPos.Y.Offset + delta.Y
+            )
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if winDragging then
+            winDragging = false
+        end
+        if ghostDragging and input == activeGhostInput then
+            local wasMoved = ghostMoved
+            ghostDragging = false
+            activeGhostInput = nil
+            ghostMoved = false
+            TweenService:Create(ghostStroke, TweenInfo.new(0.12), { Color = Color3.fromRGB(255, 255, 255) }):Play()
+            if not wasMoved and ghostBtn.Visible then
+                restoreWindow()
+            end
+        end
+    end
+end)
+
+minBtn.MouseButton1Click:Connect(function()
+    if isBusyAnim or isClosing then return end
+    isBusyAnim = true
+    winDragging = false
+    local tMin = TweenService:Create(win, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        Size = UDim2.new(OPEN_SIZE.X.Scale * 0.65, 0, OPEN_SIZE.Y.Scale * 0.65, 0),
+        BackgroundTransparency = 1
+    })
+    tMin:Play()
+    tMin.Completed:Connect(function()
+        win.Visible = false
+        win.Size = OPEN_SIZE
+        win.BackgroundTransparency = 0
+        ghostBtn.Visible = true
+        ghostBtn.Size = UDim2.new(0, 24, 0, 24)
+        TweenService:Create(ghostBtn, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Size = GHOST_SIZE
+        }):Play()
+        isBusyAnim = false
+    end)
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    if isClosing then return end
+    isClosing = true
+    isBusyAnim = true
+    winDragging = false
+    local tClose = TweenService:Create(win, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        Size = UDim2.new(OPEN_SIZE.X.Scale * 0.65, 0, OPEN_SIZE.Y.Scale * 0.65, 0),
+        BackgroundTransparency = 1
+    })
+    tClose:Play()
+    tClose.Completed:Connect(function()
+        if gui then gui:Destroy() end
+    end)
+end)
+
+------------------------------------------------------------
+-- ВКЛАДКИ И КОНТЕНТ
+------------------------------------------------------------
+local tabPanel = Instance.new("Frame")
+tabPanel.Size = UDim2.new(0, 122, 1, -42)
+tabPanel.Position = UDim2.new(0, 6, 0, 38)
+tabPanel.BackgroundTransparency = 1
+tabPanel.Parent = win
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.Parent = tabPanel
+
+local contentPanel = Instance.new("Frame")
+contentPanel.Size = UDim2.new(1, -138, 1, -42)
+contentPanel.Position = UDim2.new(0, 132, 0, 38)
+contentPanel.BackgroundColor3 = Color3.fromRGB(7, 7, 9)
+contentPanel.BorderSizePixel = 0
+contentPanel.ClipsDescendants = true
+contentPanel.Parent = win
+
+local contentCorner = Instance.new("UICorner")
+contentCorner.CornerRadius = UDim.new(0, 6)
+contentCorner.Parent = contentPanel
+
+local contentStroke = Instance.new("UIStroke")
+contentStroke.Color = Color3.fromRGB(170, 170, 178)
+contentStroke.Thickness = 1.4
+contentStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+contentStroke.Parent = contentPanel
+
+local function makePage()
+    local f = Instance.new("ScrollingFrame")
+    f.Size = UDim2.new(1, 0, 1, 0)
+    f.BackgroundTransparency = 1
+    f.BorderSizePixel = 0
+    f.ScrollBarThickness = 4
+    f.ScrollBarImageColor3 = Color3.fromRGB(230, 230, 235)
+    f.CanvasSize = UDim2.new(0, 0, 0, 0)
+    f.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    f.Visible = false
+    f.Parent = contentPanel
+
+    local l = Instance.new("UIListLayout")
+    l.Padding = UDim.new(0, 6)
+    l.Parent = f
+
+    local p = Instance.new("UIPadding")
+    p.PaddingTop = UDim.new(0, 6)
+    p.PaddingBottom = UDim.new(0, 6)
+    p.PaddingLeft = UDim.new(0, 6)
+    p.PaddingRight = UDim.new(0, 6)
+    p.Parent = f
+    return f
+end
+
+local pages = {
+    Main = makePage(),
+    Tools = makePage(),
+    Games = makePage(),
+    Admin = makePage(),
+    BOOST = makePage()
+}
+
+local tabs = {}
+
+local function selectTab(name)
+    for tabName, item in pairs(tabs) do
+        local active = (tabName == name)
+        TweenService:Create(item.btn, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            BackgroundColor3 = active and Color3.fromRGB(62, 62, 70) or Color3.fromRGB(16, 16, 19),
+            TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 188)
+        }):Play()
+        TweenService:Create(item.stroke, TweenInfo.new(0.16), {
+            Color = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(95, 95, 102)
+        }):Play()
+        TweenService:Create(item.pad, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            PaddingLeft = UDim.new(0, active and 8 or 0)
+        }):Play()
+    end
+
+    for pageName, page in pairs(pages) do
+        if pageName == name then
+            page.Position = UDim2.new(0, 14, 0, 0)
+            page.Visible = true
+            TweenService:Create(page, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0, 0, 0, 0)
+            }):Play()
+        else
+            page.Visible = false
+        end
+    end
+end
+
+for _, tabName in ipairs({ "Main", "Tools", "Games", "Admin", "BOOST" }) do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 32)
+    b.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+    b.BorderSizePixel = 0
+    b.Text = tabName
+    b.Font = Enum.Font.SourceSansBold
+    b.TextSize = 18
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.Parent = tabPanel
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = b
+
+    local s = Instance.new("UIStroke")
+    s.Color = Color3.fromRGB(95, 95, 102)
+    s.Thickness = 1.2
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = b
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingLeft = UDim.new(0, 0)
+    pad.Parent = b
+
+    tabs[tabName] = { btn = b, stroke = s, pad = pad }
+    b.MouseButton1Click:Connect(function()
+        selectTab(tabName)
+    end)
+end
+
+selectTab("Main")
+
+------------------------------------------------------------
+-- ФУНКЦИИ ЗАГРУЗКИ И КНОПОК
+------------------------------------------------------------
+local function loadScript(url)
+    local ok, err = pcall(function()
+        local response
+        if syn and syn.request then
+            response = syn.request({ Url = url, Method = "GET" })
+        elseif http and http.request then
+            response = http.request({ Url = url, Method = "GET" })
+        elseif request then
+            response = request({ Url = url, Method = "GET" })
+        else
+            response = { Body = game:HttpGet(url) }
+        end
+        if response and response.Body then
+            local fn = loadstring(response.Body)
+            if fn then
+                fn()
+            else
+                warn("[GHOSTHUB] loadstring вернул nil: " .. tostring(url))
+            end
+        end
+    end)
+    if not ok then
+        warn("[GHOSTHUB] Ошибка загрузки: " .. tostring(err))
+    end
+end
+
+local function addButton(parent, text, action)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 34)
+    b.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+    b.BorderSizePixel = 0
+    b.Text = text
+    b.Font = Enum.Font.SourceSansBold
+    b.TextSize = 16
+    b.TextColor3 = Color3.fromRGB(245, 245, 250)
+    b.TextXAlignment = Enum.TextXAlignment.Left
+    b.Parent = parent
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = b
+
+    local s = Instance.new("UIStroke")
+    s.Color = Color3.fromRGB(95, 95, 102)
+    s.Thickness = 1.2
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = b
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingLeft = UDim.new(0, 10)
+    pad.Parent = b
+
+    b.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = Color3.fromRGB(70, 70, 80) }):Play()
+            TweenService:Create(pad, TweenInfo.new(0.1), { PaddingLeft = UDim.new(0, 15) }):Play()
+        end
+    end)
+
+    b.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            TweenService:Create(b, TweenInfo.new(0.16), { BackgroundColor3 = Color3.fromRGB(16, 16, 19) }):Play()
+            TweenService:Create(pad, TweenInfo.new(0.16), { PaddingLeft = UDim.new(0, 10) }):Play()
+        end
+    end)
+
+    b.MouseButton1Click:Connect(function()
+        if typeof(action) == "function" then
+            task.spawn(action)
+        elseif typeof(action) == "string" then
+            task.spawn(loadScript, action)
+        end
+    end)
+end
+
+-- ========== MAIN ==========
+addButton(pages.Main, "Fly V8 (Universal)", "https://scriptblox.com/raw/Universal-Script-Fly-V8-235233")
+addButton(pages.Main, "Infinite Yield (Admin)", "https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source")
+addButton(pages.Main, "Aimbot + ESP (Keyless)", "https://scriptblox.com/raw/Universal-Script-Universal-Keyless-Advanced-Aimbot-And-Esp-Gui-90617")
+addButton(pages.Main, "Dark Dex (Explorer)", "https://raw.githubusercontent.com/Babyhamsta/RBX-UI-Libraries/main/DarkDex.lua")
+addButton(pages.Main, "Simple Spy (Remotes)", "https://raw.githubusercontent.com/7GrandDad/SimpleSpy/main/SimpleSpy.lua")
+
+-- ========== TOOLS ==========
+addButton(pages.Tools, "F3X Builder", "https://raw.githubusercontent.com/FilteredStudio/F3X/main/F3X.lua")
+addButton(pages.Tools, "Universal ESP", "https://raw.githubusercontent.com/RegularVynixu/VynixuScripts/main/UniversalESP.lua")
+
+-- ========== GAMES ==========
+addButton(pages.Games, "Blox Fruits Hub", "https://raw.githubusercontent.com/WaxWorld/WaxHub/main/BloxFruits.lua")
+addButton(pages.Games, "Arsenal Aimbot", "https://raw.githubusercontent.com/RegularVynixu/VynixuScripts/main/Arsenal.lua")
+addButton(pages.Games, "Da Hood Hub", "https://raw.githubusercontent.com/RegularVynixu/Vynixus/master/DaHood.lua")
+addButton(pages.Games, "Doors (ESP + Fly)", "https://raw.githubusercontent.com/RegularVynixu/VynixuScripts/main/Doors.lua")
+addButton(pages.Games, "Pet Simulator 99", "https://raw.githubusercontent.com/RegularVynixu/VynixuScripts/main/PetSim99.lua")
+
+-- ========== ADMIN ==========
+local function sendCmd(cmd)
+    pcall(function()
+        if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+            local channel = TextChatService:FindFirstChild("TextChannels") and TextChatService.TextChannels:FindFirstChild("RBXGeneral")
+            if channel then
+                channel:SendAsync(cmd)
+                return
+            end
+        end
+        local chatEvents = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+        local sayReq = chatEvents and chatEvents:FindFirstChild("SayMessageRequest")
+        if sayReq then
+            sayReq:FireServer(cmd, "All")
+        end
+    end)
+end
+
+addButton(pages.Admin, "Собрать всех в кучу", function() sendCmd("tp all me") end)
+addButton(pages.Admin, "Кирпичный дождь", function() sendCmd("spawn brick all") end)
+addButton(pages.Admin, "Убить всех", function() sendCmd("kill all") end)
+addButton(pages.Admin, "Снять штаны со всех", function() sendCmd("removepants all") end)
+addButton(pages.Admin, "Телепорт в небо", function() sendCmd("fly all") end)
+
+-- ========== BOOST ==========
+addButton(pages.BOOST, "🚀 МАКСИМАЛЬНЫЙ БУСТ FPS", function()
+    pcall(function()
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+        Lighting.Brightness = 1
+        for _, v in ipairs(Lighting:GetChildren()) do
+            if v:IsA("PostEffect") or v:IsA("Atmosphere") or v:IsA("Sky") then v:Destroy() end
+        end
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Sparkles") then
+                v:Destroy()
+            elseif v:IsA("Decal") or v:IsA("Texture") then
+                v.Transparency = 1
+            end
+        end
+        if settings() and settings().Rendering then
+            settings().Rendering.QualityLevel = 1
+        end
+    end)
+    print("[GHOSTHUB] BOOST ACTIVATED.")
+end)
+
+addButton(pages.BOOST, "🌫️ Отключить туман и небо", function()
+    for _, v in ipairs(Lighting:GetChildren()) do
+        if v:IsA("Atmosphere") or v:IsA("Sky") or v:IsA("Clouds") then v:Destroy() end
+    end
+    Lighting.FogEnd = 9e9
+    Lighting.FogStart = 9e9
+end)
+
+addButton(pages.BOOST, "💥 Удалить все частицы (Эффекты)", function()
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Smoke") or v:IsA("Fire") then
+            v:Destroy()
+        end
+    end
+end)
+
+addButton(pages.BOOST, "🌑 Убрать тени (Свет)", function()
+    Lighting.GlobalShadows = false
+    Lighting.Brightness = 1
+end)
+
+addButton(pages.BOOST, "📱 Снизить разрешение текстур", function()
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("Decal") or v:IsA("Texture") then
+            v.Transparency = 1
+        end
+    end
+end)
+
+addButton(pages.BOOST, "👻 Удалить визуальный мусор (Эффекты)", function()
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") or v:IsA("Highlight") then
+            v:Destroy()
+        end
+    end
+end)
+
+addButton(pages.BOOST, "🌍 Ограничить прорисовку (Анти-Краш)", function()
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") or v:IsA("Model") then
+            pcall(function() v:SetAttribute("LowDetail", true) end)
+        end
+    end
+    for _, v in ipairs(Lighting:GetChildren()) do
+        if v:IsA("Sky") or v:IsA("Clouds") or v:IsA("Atmosphere") then v:Destroy() end
+    end
+end)
+
+addButton(pages.BOOST, "👥 Отключить анимации других игроков", function()
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local animate = player.Character:FindFirstChild("Animate")
+            if animate then animate.Disabled = true end
+            for _, anim in ipairs(player.Character:GetDescendants()) do
+                if anim:IsA("Animator") then
+                    for _, track in ipairs(anim:GetPlayingAnimationTracks()) do
+                        track:Stop()
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local function setSky(id)
+    local oldSky = Lighting:FindFirstChild("CustomSky")
+    if oldSky then oldSky:Destroy() end
+    local sky = Instance.new("Sky")
+    sky.Name = "CustomSky"
+    sky.SkyboxBk = id
+    sky.SkyboxDn = id
+    sky.SkyboxFt = id
+    sky.SkyboxLf = id
+    sky.SkyboxRt = id
+    sky.SkyboxUp = id
+    sky.Parent = Lighting
+end
+
+addButton(pages.BOOST, "🌌 Поставить Красный Скайбокс", function() setSky("rbxassetid://159454299") end)
+addButton(pages.BOOST, "🌌 Поставить Космический Скайбокс", function() setSky("rbxassetid://12064107") end)
+addButton(pages.BOOST, "🌌 Убрать Скайбокс", function()
+    local sky = Lighting:FindFirstChild("CustomSky")
+    if sky then sky:Destroy() end
+end)
+
+------------------------------------------------------------
+-- ЛІЧИЛЬНИК FPS + ЛЕГКИЙ ПЕРЕЛИВ
+------------------------------------------------------------
+local fpsGui = Instance.new("ScreenGui")
+fpsGui.Name = "FPS_Counter"
+fpsGui.ResetOnSpawn = false
+fpsGui.Parent = CoreGui
+
+local fpsLabel = Instance.new("TextLabel")
+fpsLabel.Size = UDim2.new(0, 96, 0, 28)
+fpsLabel.Position = UDim2.new(1, -106, 0, 10)
+fpsLabel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+fpsLabel.BackgroundTransparency = 0.45
+fpsLabel.BorderColor3 = Color3.fromRGB(220, 220, 225)
+fpsLabel.BorderSizePixel = 1
+fpsLabel.Text = "FPS: 60"
+fpsLabel.Font = Enum.Font.SourceSansBold
+fpsLabel.TextSize = 16
+fpsLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+fpsLabel.Parent = fpsGui
+
+local frameCount = 0
+local lastTime = os.clock()
+local angle = 0
+local bobPhase = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    if isClosing then return end
+
+    angle = (angle + dt * 90) % 360
+    bwGradient.Rotation = angle
+
+    if ghostBtn.Visible and not isBusyAnim then
+        bobPhase += dt * 4
+        pixelSprite.Position = UDim2.new(0.5, 0, 0.5, math.sin(bobPhase) * 2)
+    end
+
+    frameCount += 1
+    local now = os.clock()
+    if now - lastTime >= 1 then
+        local fps = math.floor(frameCount / (now - lastTime))
+        fpsLabel.Text = "FPS: " .. fps
+        if fps >= 45 then
+            fpsLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+        elseif fps >= 25 then
+            fpsLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
+        else
+            fpsLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
+        end
+        frameCount = 0
+        lastTime = now
+    end
+end)
+
+print("[GHOSTHUB] Compact Icon Build Loaded.")
+
